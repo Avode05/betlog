@@ -4,6 +4,7 @@
 
   const KEY = 'betlog-v1';
   const FEED_URL = 'https://avode05.github.io/mynbaprediction/consigli-ai.json';
+  const BOX_URL = 'https://avode05.github.io/mynbaprediction/defense-cache.json';
   const STATS = {
     pts: 'Punti', reb: 'Rimbalzi', ast: 'Assist', fg3: 'Triple',
     pra: 'Punti+Rimbalzi+Assist', pr: 'Punti+Rimbalzi', pa: 'Punti+Assist', ra: 'Rimbalzi+Assist',
@@ -148,6 +149,31 @@
     if (id.startsWith('mnp|') && !state.deletedImports.includes(id)) state.deletedImports.push(id);
   }
 
+  /* Settles pending imported picks from MyNbaPrediction box scores (defense-cache.json).
+     Row: [name, team, ..., pts@4, reb@5, ast@6, fg3@7, ftm@11, fta@12]; g.d = US game day YYYYMMDD.
+     Same rules as the app's experiment: only that day's game (back-to-back safe), player absent = void. */
+  const BOX_I = { pts: 4, reb: 5, ast: 6, fg3: 7, ftm: 11, fta: 12 };
+  const BOX_C = { pra: ['pts', 'reb', 'ast'], pr: ['pts', 'reb'], pa: ['pts', 'ast'], ra: ['reb', 'ast'] };
+  const boxValue = (row, s) => BOX_I[s] !== undefined ? +row[BOX_I[s]] : BOX_C[s] ? sum(BOX_C[s].map(k => +row[BOX_I[k]])) : null;
+
+  function settlePicks(state, cache) {
+    const games = (cache && cache.games) || {}, byTeamDay = {};
+    for (const g of Object.values(games)) for (const t of Object.keys(g.tm || {})) (byTeamDay[t + '|' + g.d] = byTeamDay[t + '|' + g.d] || []).push(g);
+    const res = { won: 0, lost: 0, void: 0 };
+    for (const b of state.bets) {
+      if (!isImported(b) || b.status !== 'pending') continue;
+      const [, day, name, s, X] = b.id.split('|'), team = String(b.event).split(' vs ')[0];
+      const list = byTeamDay[team + '|' + day.replace(/-/g, '')];
+      if (!list) continue; // game not in the box scores yet
+      const row = list.flatMap(g => g.p || []).find(r => r[0] === name && r[1] === team);
+      if (!row) { b.status = 'void'; b.autoSettled = true; res.void++; continue; }
+      const v = boxValue(row, s);
+      if (v == null || isNaN(v)) continue; // stat not in the box score: leave it to the user
+      b.actual = v; b.status = v > +X ? 'won' : 'lost'; b.autoSettled = true; res[b.status]++;
+    }
+    return res;
+  }
+
   const expectedValue = b => (b.prob == null ? null : b.prob * betOdds(b) - 1);
 
   /* ---------- data in / out ---------- */
@@ -183,7 +209,7 @@
   }
 
   const api = {
-    KEY, FEED_URL, STATS, STATUSES, r2, roundHalf, statLabel, uid, localISO, emptyState,
+    KEY, FEED_URL, BOX_URL, settlePicks, STATS, STATUSES, r2, roundHalf, statLabel, uid, localISO, emptyState,
     betOdds, betProfit, isSettled, bankrollBalance, computeStats, groupBy, chrono, balanceSeries,
     periodStart, suggestStake, pickId, isImported, importPicks, deleteBet, expectedValue, normalizeState, toCSV
   };

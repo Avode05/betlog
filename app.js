@@ -148,6 +148,7 @@
         ${b.bookmaker ? `<span class="muted">${esc(b.bookmaker)}</span>` : ''}
         ${b.tag ? `<span class="chip">${esc(b.tag)}</span>` : ''}
         ${b.prob != null ? `<span class="muted">Prob. ${pct(b.prob * 100)} · EV <b class="${cls(ev)}">${pct(ev * 100, true)}</b></span>` : ''}
+        ${b.autoSettled ? `<span class="muted">${b.actual != null ? 'Fatto: <b>' + dec(b.actual) + '</b> · ' : ''}esito automatico</span>` : ''}
         ${result}</div>
       ${b.status === 'pending' ? `<div class="quick"><button type="button" class="w" data-set="won">✓ Vinta</button><button type="button" class="l" data-set="lost">✗ Persa</button><button type="button" class="x" data-set="void">Annullata</button></div>` : ''}
     </article>`;
@@ -438,10 +439,23 @@
       toast('Consigli AI non disponibili' + (err instanceof TypeError ? ' (connessione assente?)' : ': ' + err.message) + '. Puoi continuare offline.', true);
     } finally { btns.forEach(b => b.removeAttribute('aria-busy')); }
   }
-  $('#aiBtn').addEventListener('click', () => importAI(false));
-  $('#aiBtn2').addEventListener('click', () => importAI(false));
+  // Marks won/lost/void on imported picks whose game is in MyNbaPrediction's box scores.
+  async function settleAI() {
+    if (!S.bets.some(b => C.isImported(b) && b.status === 'pending' && b.date <= C.localISO())) return;
+    try {
+      const r = await fetch(C.BOX_URL, { cache: 'no-store' });
+      if (!r.ok) return;
+      const res = C.settlePicks(S, await r.json());
+      const n = res.won + res.lost + res.void;
+      if (!n) return;
+      save(); render();
+      toast(`Consigli AI aggiornati: ${res.won} vinte, ${res.lost} perse${res.void ? `, ${res.void} annullate (non ha giocato)` : ''}`);
+    } catch (err) { /* offline: retry next time the app opens */ }
+  }
+  $('#aiBtn').addEventListener('click', () => importAI(false).then(settleAI));
+  $('#aiBtn2').addEventListener('click', () => importAI(false).then(settleAI));
 
   render();
   show('dash');
-  importAI(true);
+  importAI(true).then(settleAI);
 })();

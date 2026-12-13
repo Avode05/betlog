@@ -68,6 +68,25 @@
     let threw = false; try { C.normalizeState({ foo: 1 }); } catch (e) { threw = true; }
     eq(threw, true, 'file JSON non valido rifiutato');
 
+    // automatic results from box scores
+    const s4 = C.emptyState();
+    s4.bankrolls.push({ id: 'K', name: 'NBA', start: 100 });
+    C.importPicks(s4, { giornata: '2026-12-12', picks: [
+      { name: 'Mario Rossi', team: 'NY', opp: 'MIA', s: 'pr', X: 12.5, odd: 1.8, pct: 5 },  // 8+5 = 13 > 12.5 -> won
+      { name: 'Luca Bianchi', team: 'NY', opp: 'MIA', s: 'ast', X: 3.5, odd: 1.8, pct: 5 }, // 3 -> lost
+      { name: 'Assente', team: 'NY', opp: 'MIA', s: 'pts', X: 9.5, odd: 1.8, pct: 5 },      // not in box score -> void
+      { name: 'Altro', team: 'DEN', opp: 'UTAH', s: 'pts', X: 9.5, odd: 1.8, pct: 5 }       // game not played yet -> pending
+    ] }, 'K');
+    const row = (name, pts, reb, ast) => [name, 'NY', 0, 0, pts, reb, ast, 0, 0, 0, 0, 0, 0];
+    const cache = { games: {
+      g1: { d: '20261212', tm: { NY: 1, MIA: 1 }, p: [row('Mario Rossi', 8, 5, 1), row('Luca Bianchi', 4, 2, 3)] },
+      g2: { d: '20261213', tm: { NY: 1, BOS: 1 }, p: [row('Luca Bianchi', 0, 0, 9)] } // back-to-back: next day ignored
+    } };
+    eq(C.settlePicks(s4, cache), { won: 1, lost: 1, void: 1 }, 'esiti automatici');
+    eq(s4.bets.map(b => b.status), ['won', 'lost', 'void', 'pending'], 'stati dopo gli esiti');
+    eq([s4.bets[0].actual, s4.bets[1].actual], [13, 3], 'valore fatto salvato');
+    eq(C.settlePicks(s4, cache), { won: 0, lost: 0, void: 0 }, 'già segnate: non si ritoccano');
+
     return n + ' controlli superati';
   }
 
