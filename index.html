@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>BetLog — diario scommesse e bankroll</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%2314b8a6'/%3E%3Cstop offset='1' stop-color='%23a3e635'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M7 22l6-6 4 4 8-9' fill='none' stroke='%230d1117' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#a3e635"/></linearGradient></defs>
+      <rect width="32" height="32" rx="9" fill="url(#lg)"/>
+      <path d="M7 22l6-6 4 4 8-9" fill="none" stroke="#0d1117" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="25" cy="11" r="2.2" fill="#0d1117"/>
+    </svg>
+    <span class="brand-name">Bet<b>Log</b></span>
+  </div>
+  <button id="aiBtn" class="btn btn-ai" type="button" title="Scarica i consigli NBA di MyNbaPrediction">
+    <span aria-hidden="true">✦</span> Importa Consigli AI
+  </button>
+</header>
+
+<div class="filters" id="filters">
+  <div class="seg" role="group" aria-label="Periodo">
+    <button type="button" data-days="7">7 gg</button>
+    <button type="button" data-days="30">30 gg</button>
+    <button type="button" data-days="90">90 gg</button>
+    <button type="button" data-days="0">Tutto</button>
+  </div>
+  <select id="fBank" aria-label="Filtra per bankroll"></select>
+</div>
+
+<main>
+  <!-- DASHBOARD -->
+  <section id="v-dash" class="view">
+    <div id="dashEmpty" class="empty" hidden>
+      <p class="empty-title">Benvenuto in BetLog</p>
+      <p>Crea un bankroll con il tuo budget iniziale per iniziare a registrare le scommesse.</p>
+      <button class="btn btn-primary" type="button" data-action="new-bank">Crea il primo bankroll</button>
+    </div>
+    <div id="dashBody">
+      <div class="kpis" id="kpis"></div>
+      <div class="card">
+        <div class="card-head"><h2>Andamento del saldo</h2><span class="muted small" id="chartRange"></span></div>
+        <div class="chart" id="chart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Ripartizione</h2>
+          <div class="seg seg-sm" role="group" aria-label="Ripartizione per" id="brkSeg">
+            <button type="button" data-k="sport" class="on">Sport</button>
+            <button type="button" data-k="market">Mercato</button>
+            <button type="button" data-k="bookmaker">Bookmaker</button>
+            <button type="button" data-k="tag">Tag</button>
+          </div>
+        </div>
+        <div id="breakdown"></div>
+      </div>
+      <p class="muted small note">ROI = profitto ÷ budget iniziale · Yield = profitto ÷ totale puntato (scommesse chiuse, escluse le annullate) · Win rate = vinte ÷ (vinte + perse).</p>
+    </div>
+  </section>
+
+  <!-- BETS -->
+  <section id="v-bets" class="view" hidden>
+    <div class="list-head">
+      <h2>Scommesse</h2>
+      <select id="fStatus" aria-label="Filtra per stato">
+        <option value="">Tutti gli stati</option>
+        <option value="pending">In corso</option>
+        <option value="won">Vinte</option>
+        <option value="lost">Perse</option>
+        <option value="void">Annullate</option>
+        <option value="cashout">Cashout</option>
+      </select>
+    </div>
+    <div id="betList" class="bet-list"></div>
+  </section>
+
+  <!-- BANKROLLS -->
+  <section id="v-banks" class="view" hidden>
+    <div class="list-head">
+      <h2>Bankroll</h2>
+      <button class="btn btn-primary btn-sm" type="button" data-action="new-bank">+ Nuovo</button>
+    </div>
+    <div id="bankList" class="bank-list"></div>
+  </section>
+
+  <!-- TOOLS -->
+  <section id="v-tools" class="view" hidden>
+    <div class="card">
+      <h2>Aiuto puntata</h2>
+      <p class="muted small">Calcola la puntata suggerita nel modulo di inserimento.</p>
+      <div class="row">
+        <label>Metodo
+          <select id="stakeMode">
+            <option value="pct">% del saldo attuale</option>
+            <option value="flat">Importo fisso</option>
+          </select>
+        </label>
+        <label><span id="stakeValLbl">Percentuale (%)</span>
+          <input id="stakeVal" type="number" inputmode="decimal" min="0" step="0.1">
+        </label>
+      </div>
+      <div id="stakePreview" class="stake-preview"></div>
+    </div>
+
+    <div class="card">
+      <h2>Consigli AI · NBA</h2>
+      <p class="muted small">Collegamento a MyNbaPrediction: importa i consigli del giorno come scommesse in corso (Over sulle statistiche dei giocatori). Ogni consiglio viene importato una sola volta, anche se lo elimini.</p>
+      <label>Bankroll di destinazione
+        <select id="importBank"></select>
+      </label>
+      <button class="btn btn-ai btn-block" type="button" id="aiBtn2"><span aria-hidden="true">✦</span> Importa Consigli AI</button>
+      <p class="muted small" id="importInfo"></p>
+    </div>
+
+    <div class="card">
+      <h2>Dati</h2>
+      <p class="muted small">I dati restano solo in questo browser. Esporta un backup ogni tanto.</p>
+      <div class="btn-grid">
+        <button class="btn" type="button" id="expJson">Esporta backup JSON</button>
+        <button class="btn" type="button" id="impJsonBtn">Importa backup JSON</button>
+        <button class="btn" type="button" id="expCsv">Esporta scommesse CSV</button>
+        <button class="btn" type="button" id="selfCheckBtn">Esegui autoverifica</button>
+      </div>
+      <input type="file" id="impJson" accept="application/json,.json" hidden>
+    </div>
+  </section>
+</main>
+
+<button id="fab" class="fab" type="button" aria-label="Nuova scommessa">+</button>
+
+<nav class="tabs" aria-label="Sezioni">
+  <button type="button" data-view="dash" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg>Dashboard</button>
+  <button type="button" data-view="bets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Scommesse</button>
+  <button type="button" data-view="banks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h2M3 10h18"/></svg>Bankroll</button>
+  <button type="button" data-view="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Strumenti</button>
+</nav>
+
+<!-- BET DIALOG -->
+<dialog id="betDlg">
+  <form id="betForm" method="dialog" novalidate>
+    <div class="dlg-head">
+      <h2 id="betDlgTitle">Nuova scommessa</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Chiudi">✕</button>
+    </div>
+    <div id="aiInfo" class="ai-info" hidden></div>
+    <div class="seg seg-full" role="group" aria-label="Tipo" id="typeSeg">
+      <button type="button" data-type="single" class="on">Singola</button>
+      <button type="button" data-type="multi">Multipla</button>
+    </div>
+    <div class="row">
+      <label>Bankroll <select name="bankrollId" required></select></label>
+      <label>Data <input name="date" type="date" required></label>
+    </div>
+    <label>Sport <input name="sport" list="dlSport" autocomplete="off" placeholder="es. Calcio"></label>
+
+    <div id="singleFields">
+      <label>Evento <input name="event" autocomplete="off" placeholder="es. Squadra A vs Squadra B"></label>
+      <div class="row">
+        <label>Mercato <input name="market" list="dlMarket" autocomplete="off" placeholder="es. 1X2"></label>
+        <label>Selezione <input name="selection" autocomplete="off" placeholder="es. 1"></label>
+      </div>
+      <label>Quota (decimale) <input name="odds" type="number" inputmode="decimal" min="1.01" step="0.01" placeholder="1,85"></label>
+    </div>
+
+    <div id="multiFields" hidden>
+      <div id="legs"></div>
+      <button type="button" class="btn btn-sm" id="addLeg">+ Aggiungi selezione</button>
+      <p class="total-odds">Quota totale: <b id="totOdds">—</b></p>
+    </div>
+
+    <label>Puntata (€) <input name="stake" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+    <div class="helper" id="helper"></div>
+
+    <div class="row">
+      <label>Bookmaker <input name="bookmaker" list="dlBook" autocomplete="off"></label>
+      <label>Tag <input name="tag" list="dlTag" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label>Stato
+        <select name="status">
+          <option value="pending">In corso</option>
+          <option value="won">Vinta</option>
+          <option value="lost">Persa</option>
+          <option value="void">Annullata</option>
+          <option value="cashout">Cashout</option>
+        </select>
+      </label>
+      <label id="cashoutWrap" hidden>Importo cashout (€) <input name="cashout" type="number" inputmode="decimal" min="0" step="0.01"></label>
+    </div>
+    <label>Note <textarea name="note" rows="2"></textarea></label>
+    <p class="profit-preview" id="profitPreview"></p>
+    <p class="form-error" id="betErr" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-danger" id="delBet" hidden>Elimina</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Annulla</button>
+      <button type="submit" class="btn btn-primary">Salva</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- BANKROLL DIALOG -->
+<dialog id="bankDlg">
+  <form id="bankForm" method="dialog" novalidate>
+    <div class="dlg-head">
+      <h2 id="bankDlgTitle">Nuovo bankroll</h2>
+      <button type="button" class="icon-btn" data-close aria-label="Chiudi">✕</button>
+    </div>
+    <label>Nome <input name="name" required maxlength="40" placeholder="es. Principale"></label>
+    <label>Budget iniziale (€) <input name="start" type="number" inputmode="decimal" min="0" step="0.01" required></label>
+    <p class="form-error" id="bankErr" role="alert"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-danger" id="delBank" hidden>Elimina</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Annulla</button>
+      <button type="submit" class="btn btn-primary">Salva</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="dlSport"></datalist>
+<datalist id="dlMarket"></datalist>
+<datalist id="dlBook"></datalist>
+<datalist id="dlTag"></datalist>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="selfcheck.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
